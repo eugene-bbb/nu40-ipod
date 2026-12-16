@@ -1,5 +1,7 @@
 # NU40 iPod
 
+**한국어** · [English](README.en.md)
+
 아이팟 같은 손바닥 기기를 **iPhone과 블루투스(BLE)로만** 연결해서 쓰는 프로젝트예요. 케이블 없이 동작하고, 무거운 일(인터넷, 검색, 음악 서비스, 글자 변환)은 폰 앱이 하고 기기는 화면과 노브만 맡아요.
 
 | 부품 | 내용 |
@@ -41,10 +43,9 @@
 | `firmware/NU40_iPod/` | 기기 펌웨어 (Arduino, Bluefruit/SoftDevice) |
 | `ios/` | iPhone 앱 (XcodeGen 프로젝트) |
 | `docs/PROTOCOL.md` | 기기 ⇄ 앱 BLE 프로토콜 |
-| `NU40_Ebook_Reader/` | 초기 USB 전자책 리더 (배선표 포함) |
-| `Arduino-Battery_ADC_DMA/` | 배터리 측정 참고 코드 |
+| `docs/WIRING.md` | 배선(TFT, 엔코더 핀)과 방향 설정 |
 
-배선(TFT 핀)은 `NU40_Ebook_Reader/README.md`에, 핀 번호와 화면 방향 설정은 `firmware/NU40_iPod/Config.h`에 있어요.
+핀 번호와 화면·엔코더 방향 설정은 `firmware/NU40_iPod/Config.h`에 있어요.
 
 ## 만들기
 

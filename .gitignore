@@ -34,3 +34,8 @@ ipod_case_out/
 ipod_case.py
 ipod_classic_5g*
 ipod_5g_14mm_*
+
+# ── 기기에 올라가지 않는 예전 테스트·참고 코드 (로컬에만 보관) ──
+NU40_Ebook_Reader/
+Arduino-Battery_ADC_DMA/
+NU40_ANO_TFT_Test/

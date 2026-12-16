@@ -1,6 +1,6 @@
 // ============================================================
 // NU40 iPod - shared configuration (pins, sizes, colors)
-// Pin map is identical to NU40_Ebook_Reader (see its README).
+// Wiring: see docs/WIRING.md.
 // ============================================================
 #pragma once
 #include <Arduino.h>
