@@ -1,0 +1,36 @@
+# ── 비밀 / 개인 키 ──
+ios/Config/Keys.local.xcconfig
+*.local.xcconfig
+.env
+*.p12
+*.mobileprovision
+
+# ── 빌드 산출물 / 생성 파일 ──
+ios/NU40iPod.xcodeproj/
+**/xcuserdata/
+DerivedData/
+build/
+__pycache__/
+.DS_Store
+
+# ── 용량 큰 영상·촬영 소스, 릴스 대본 (코드가 아님) ──
+reel1/
+reel2/
+reel-*.md
+*.mov
+*.MOV
+*.mp4
+
+# ── 저작권 있는 책 / 개인 책갈피 ──
+NU40_Ebook_Reader/books/
+NU40_Ebook_Reader/bookmark.json
+
+# ── 중복 압축본 / 비어 있는 폴더 ──
+*.zip
+tools/
+
+# ── 케이스 CAD (외부 부품 모델 포함 가능, 올릴지 확인 후 제거) ──
+ipod_case_out/
+ipod_case.py
+ipod_classic_5g*
+ipod_5g_14mm_*

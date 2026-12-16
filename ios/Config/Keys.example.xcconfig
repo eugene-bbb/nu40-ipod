@@ -1,0 +1,4 @@
+// 이 파일을 Keys.local.xcconfig 로 복사한 뒤 본인 키를 넣으세요. (Keys.local.xcconfig 는 git에 올라가지 않아요)
+// 비워 둬도 앱은 빌드되고, 앱의 길찾기 > 키 화면에서 직접 입력할 수 있어요.
+BUS_SERVICE_KEY =
+SUBWAY_SERVICE_KEY =

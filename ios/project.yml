@@ -1,0 +1,80 @@
+name: NU40iPod
+options:
+  bundleIdPrefix: com.nucode
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Xcode > Signing & Capabilities 에서 본인 Team을 선택하세요 (실기기 설치용).
+    DEVELOPMENT_TEAM: "NLTZ367HA6"
+targets:
+  NU40iPod:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    sources:
+      - NU40iPod
+    info:
+      path: NU40iPod/Info.plist
+      properties:
+        CFBundleDisplayName: NU40 iPod
+        BusServiceKey: $(BUS_SERVICE_KEY)
+        SubwayServiceKey: $(SUBWAY_SERVICE_KEY)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSBluetoothAlwaysUsageDescription: NU40 iPod 기기와 블루투스로 연결해 시계, 배터리 상태, 책, 알림 등을 주고받습니다.
+        NSLocationWhenInUseUsageDescription: 기기 홈 화면의 날씨와 길찾기(현재 위치에서 목적지까지 경로 검색)를 위해 위치를 사용합니다.
+        NSLocationAlwaysAndWhenInUseUsageDescription: 폰을 꺼내지 않고도 기기에서 길 안내를 이어가기 위해, 길찾기를 시작한 동안에만 백그라운드에서 위치를 사용합니다.
+        NSCameraUsageDescription: 교과서나 문서를 촬영해서 단어를 뽑아내기 위해 카메라를 사용합니다.
+        NSCalendarsFullAccessUsageDescription: 기기 홈 화면에 다음 일정을 보여주기 위해 캘린더를 읽습니다.
+        LSApplicationQueriesSchemes:
+          - kakaotalk
+          - instagram
+          - googlegmail
+          - ms-outlook
+          - googlecalendar
+          - line
+          - tg
+          - whatsapp
+          - fb-messenger
+          - fb
+          - twitter
+          - snapchat
+          - tiktok
+          - discord
+          - slack
+          - msteams
+          - zoomus
+          - youtube
+          - spotify
+          - nflx
+          - naversearchapp
+          - coupang
+          - supertoss
+          - daangn
+          - kakaobank
+          - linkedin
+          - reddit
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ws.bus.go.kr:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            swopenapi.seoul.go.kr:
+              NSExceptionAllowsInsecureHTTPLoads: true
+        UIBackgroundModes:
+          - bluetooth-central
+          - location
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nucode.nu40ipod
+        TARGETED_DEVICE_FAMILY: "1"

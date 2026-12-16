@@ -1,0 +1,2 @@
+// 공통 빌드 설정. 개인 키는 Keys.local.xcconfig 에서 읽어요(없으면 건너뜀).
+#include? "Keys.local.xcconfig"
