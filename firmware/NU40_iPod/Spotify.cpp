@@ -13,7 +13,10 @@ static uint32_t  nowAt = 0;
 static bool      nowValid = false, nowNone = false;
 static bool      watching = false;
 static uint32_t  nextPollMs = 0;
-static uint16_t  coverBuf[SP_COVER * SP_COVER];
+// The cover lives on the heap only while the music screen is open: the pet screen needs ~38 KB for its scene canvas
+// and the static RAM left over is too small for both.
+static const size_t COVER_BYTES = sizeof(uint16_t) * SP_COVER * SP_COVER;
+static uint16_t* coverBuf = nullptr;
 static bool      coverOk = false;
 static uint32_t  coverRev = 0;
 static uint32_t  coverBytes = 0, coverLines = 0;
@@ -26,6 +29,8 @@ static uint32_t  phoneVolAt = 0;
 bool spCoverValid() { return coverOk; }
 uint32_t spCoverRev() { return coverRev; }
 const uint16_t* spCoverPixels() { return coverBuf; }
+static void coverAlloc() { if (!coverBuf) coverBuf = (uint16_t*)malloc(COVER_BYTES); coverOk = false; }
+static void coverFree() { free(coverBuf); coverBuf = nullptr; coverOk = false; }
 int  spStatus() { return status; }
 void spAskStatus() { linkSendf("SH"); }
 int  spListKind() { return listKind; }
@@ -46,7 +51,11 @@ void spRequestList(int kind, int arg) {
 }
 void spPlay(int kind, int idx) { linkSendf("SP %d %d", kind, idx); }
 void spCommand(const char* cmd) { linkSendf("SC %s", cmd); }
-void spWatch(bool on) { watching = on; nextPollMs = 0; }
+void spWatch(bool on) {
+  watching = on;
+  nextPollMs = 0;
+  if (on) coverAlloc(); else coverFree();
+}
 
 void spPoll() {
   if (watching && linkReady() && (int32_t)(millis() - nextPollMs) >= 0) {
@@ -110,14 +119,14 @@ static bool handler(const char* tag, char* args) {
     if (!sp) return true;
     *sp = 0;
     const uint32_t off = strtoul(args, nullptr, 10);
-    if (off != coverBytes) return true;               // out of order: wait for the next cover
-    const int n = b64decode(sp + 1, (uint8_t*)coverBuf + off, (int)(sizeof(coverBuf) - off));
+    if (!coverBuf || off != coverBytes) return true;  // no buffer (screen closed) or out of order: wait for the next cover
+    const int n = b64decode(sp + 1, (uint8_t*)coverBuf + off, (int)(COVER_BYTES - off));
     coverBytes += n;
     if (++coverLines % 16 == 0) linkSendf("SA ACK %u", (unsigned)coverLines);
     return true;
   }
   if (strcmp(tag, "SAE") == 0) {
-    if (coverBytes == sizeof(coverBuf)) { coverOk = true; coverRev++; }
+    if (coverBuf && coverBytes == COVER_BYTES) { coverOk = true; coverRev++; }
     return true;
   }
   if (strcmp(tag, "SN") == 0) {

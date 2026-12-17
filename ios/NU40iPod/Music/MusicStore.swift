@@ -30,16 +30,31 @@ final class MusicStore {
         link.onRequest("SG") { [weak self] a in self?.handleGet(a) }
         link.onRequest("SA") { [weak self] a in self?.coverAck(a) }
         link.onDeviceReady { [weak self] in self?.sendStatus() }
-        watchVolume()
     }
 
     // The iPhone's real output volume (the device's volume knob sends media keys; this tells it the result).
     @ObservationIgnored private var volumeObserver: NSKeyValueObservation?
-    private func watchVolume() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient, options: [.mixWithOthers])
-        try? session.setActive(true)
-        volumeObserver = session.observe(\.outputVolume, options: [.new]) { [weak self] _, _ in self?.sendVolume() }
+    @ObservationIgnored private var sessionOn = false
+    @ObservationIgnored private var sessionOffTask: Task<Void, Never>?
+
+    /// Reading the real output volume needs an active audio session. Keep it active only while the device's music screen is
+    /// asking (it polls every 2 s) and let go shortly after, so the phone does not hold the audio route (AirPods) the rest of the time.
+    private func touchSession() {
+        if !sessionOn {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, options: [.mixWithOthers])
+            try? session.setActive(true)
+            sessionOn = true
+            volumeObserver = session.observe(\.outputVolume, options: [.new]) { [weak self] _, _ in self?.sendVolume() }
+        }
+        sessionOffTask?.cancel()
+        sessionOffTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.volumeObserver = nil
+            try? AVAudioSession.sharedInstance().setActive(false)
+            self.sessionOn = false
+        }
     }
 
     private func sendVolume() {
@@ -60,6 +75,7 @@ final class MusicStore {
         case .ready: code = 2
         }
         link?.send("SPS \(code)")
+        touchSession()
         sendVolume()
     }
 
@@ -213,28 +229,81 @@ final class MusicStore {
         Task { await play(body) }
     }
 
+    private struct Device { let id: String; let name: String; let type: String; let active: Bool; let restricted: Bool }
+
+    private func listDevices() async throws -> [Device] {
+        let (c, j) = try await call("GET", "/me/player/devices")
+        guard c == 200 else { return [] }
+        return ((j["devices"] as? [[String: Any]]) ?? []).compactMap { d in
+            guard let id = d["id"] as? String else { return nil }
+            return Device(id: id, name: (d["name"] as? String) ?? "", type: (d["type"] as? String) ?? "",
+                          active: (d["is_active"] as? Bool) ?? false, restricted: (d["is_restricted"] as? Bool) ?? false)
+        }
+    }
+
+    /// Is something really playing (the progress moves)? Spotify answers 204 even when the target device is asleep.
+    private func reallyPlaying() async -> Bool {
+        func snapshot() async -> (Bool, Int)? {
+            guard let (c, j) = try? await call("GET", "/me/player", query: ["additional_types": "episode"]), c == 200 else { return nil }
+            return (((j["is_playing"] as? Bool) ?? false), (j["progress_ms"] as? Int) ?? 0)
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard let a = await snapshot(), a.0 else { return false }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard let b = await snapshot() else { return false }
+        return b.0 && b.1 - a.1 >= 500
+    }
+
+    @ObservationIgnored private var lastDeviceID: String?
+
+    private func pickDevice() async throws -> Device? {
+        let devices = try await listDevices()
+        let usable = devices.filter { !$0.restricted }
+        // the phone first (it is the one that plays through the earphones), then whatever is active
+        return usable.first { $0.type == "Smartphone" && $0.active } ?? usable.first { $0.active }
+            ?? usable.first { $0.type == "Smartphone" } ?? usable.first
+    }
+
+    /// Starts playback right away (the device screen updates after about a second) and checks afterwards that the music really runs.
     private func play(_ body: [String: Any]) async {
         do {
-            var (c, j) = try await call("PUT", "/me/player/play", body: body)
-            if c == 404 {                                               // no active device: wake up the phone's Spotify
-                let (dc, dj) = try await call("GET", "/me/player/devices")
-                let devices = (dj["devices"] as? [[String: Any]]) ?? []
-                guard dc == 200, let target = devices.first(where: { ($0["type"] as? String) == "Smartphone" }) ?? devices.first,
-                      let id = target["id"] as? String else {
-                    say("폰에서 Spotify 앱을 한 번 열어 주세요"); return
-                }
-                (c, j) = try await call("PUT", "/me/player/play", query: ["device_id": id], body: body)
+            var deviceID = lastDeviceID
+            if deviceID == nil {
+                guard let d = try await pickDevice() else { say("폰 Spotify 앱을 열어 주세요"); return }
+                deviceID = d.id
+            }
+            var (c, j) = try await call("PUT", "/me/player/play", query: ["device_id": deviceID!], body: body)
+            if c == 404 {                                              // the remembered player is gone: look again
+                lastDeviceID = nil
+                guard let d = try await pickDevice() else { say("폰 Spotify 앱을 열어 주세요"); return }
+                deviceID = d.id
+                (c, j) = try await call("PUT", "/me/player/play", query: ["device_id": d.id], body: body)
             }
             switch c {
             case 200...204:
+                lastDeviceID = deviceID
                 nowPlaying.playing = true
-                try? await Task.sleep(nanoseconds: 700_000_000)
+                try? await Task.sleep(nanoseconds: 600_000_000)
                 sendNow()
+                let id = deviceID!
+                Task { await verifyPlaying(body, deviceID: id) }       // in the background: do not keep the device waiting
             case 403: say(reason(j).contains("PREMIUM") ? "Spotify 프리미엄이 필요해요" : "재생이 허용되지 않아요")
-            case 404: say("폰에서 Spotify 앱을 한 번 열어 주세요")
+            case 404: say("폰 Spotify 앱을 열어 주세요")
             default: say("재생하지 못했어요 (\(c))")
             }
         } catch { fail(error) }
+    }
+
+    private func verifyPlaying(_ body: [String: Any], deviceID: String) async {
+        if await reallyPlaying() { return }
+        // asleep: wake it by transferring, then start once more
+        _ = try? await call("PUT", "/me/player", body: ["device_ids": [deviceID], "play": false])
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        _ = try? await call("PUT", "/me/player/play", query: ["device_id": deviceID], body: body)
+        if await reallyPlaying() { sendNow(); return }
+        lastDeviceID = nil
+        say("재생이 안 돼요. 폰 Spotify 앱을 열어 주세요")
+        sendNow()
     }
 
     private func handleControl(_ cmd: String) {
@@ -306,6 +375,7 @@ final class MusicStore {
     @ObservationIgnored private var coverBusy = false
 
     private func handleGet(_ args: String) {
+        touchSession()
         sendVolume()
         let deviceHasCover = args.trimmingCharacters(in: .whitespaces) == "1"
         if !deviceHasCover, !coverBusy { coverURL = nil }        // the device lost it (reboot, new connection): send again
