@@ -97,6 +97,9 @@ void linkBegin(bool clearBonds) {
   Bluefruit.autoConnLed(false);
   Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
   Bluefruit.begin();
+  // Buck (DC/DC) regulator instead of the LDO: the radio and CPU draw noticeably less. The NU40 module carries the
+  // inductors (NUCODE's Zephyr board definition selects DC/DC too). Must go through the SoftDevice once it runs.
+  sd_power_dcdc_mode_set(NRF_POWER_DCDC_ENABLE);
   Bluefruit.setTxPower(4);
   Bluefruit.setName(BLE_DEVICE_NAME);
 

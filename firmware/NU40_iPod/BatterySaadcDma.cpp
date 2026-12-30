@@ -16,9 +16,16 @@ static constexpr uint8_t PPI_CHANNEL = 0U;
  */
 static int16_t dmaSamples[BATTERY_ADC_DMA_SAMPLE_COUNT] __attribute__((aligned(4)));
 
-static void stopSamplingHardware()
+/* STOP alone leaves the timer drawing extra current (nRF52840 anomaly 78), so always shut it down too. */
+static void shutdownTimer()
 {
   NRF_TIMER2->TASKS_STOP = 1U;
+  NRF_TIMER2->TASKS_SHUTDOWN = 1U;
+}
+
+static void stopSamplingHardware()
+{
+  shutdownTimer();
   NRF_TIMER2->TASKS_CLEAR = 1U;
 
   NRF_PPI->CHENCLR = (1UL << PPI_CHANNEL);
@@ -34,6 +41,9 @@ static void stopSamplingHardware()
   }
 
   NRF_SAADC->EVENTS_STOPPED = 0U;
+
+  /* A battery reading takes 16 ms every few seconds: no reason to keep the ADC powered in between. */
+  NRF_SAADC->ENABLE = SAADC_ENABLE_ENABLE_Disabled;
 }
 
 int batterySaadcDmaBegin()
@@ -77,8 +87,6 @@ int batterySaadcDmaBegin()
   NRF_SAADC->EVENTS_END = 0U;
   NRF_SAADC->EVENTS_STOPPED = 0U;
 
-  NRF_SAADC->ENABLE = SAADC_ENABLE_ENABLE_Enabled;
-
   /*
    * TIMER2:
    * - 16 MHz timer clock
@@ -101,6 +109,7 @@ int batterySaadcDmaBegin()
   NRF_PPI->CH[PPI_CHANNEL].EEP = (uint32_t)&NRF_TIMER2->EVENTS_COMPARE[0];
   NRF_PPI->CH[PPI_CHANNEL].TEP = (uint32_t)&NRF_SAADC->TASKS_SAMPLE;
   NRF_PPI->CHENCLR = (1UL << PPI_CHANNEL);
+  shutdownTimer();
 
   return 0;
 }
@@ -123,6 +132,7 @@ int batterySaadcDmaReadAverage(int16_t &average)
   NRF_SAADC->EVENTS_STARTED = 0U;
   NRF_SAADC->EVENTS_END = 0U;
   NRF_SAADC->EVENTS_STOPPED = 0U;
+  NRF_SAADC->ENABLE = SAADC_ENABLE_ENABLE_Enabled;
 
   /*
    * START prepares the SAADC EasyDMA transfer.
@@ -157,7 +167,7 @@ int batterySaadcDmaReadAverage(int16_t &average)
     }
   }
 
-  NRF_TIMER2->TASKS_STOP = 1U;
+  shutdownTimer();
   NRF_PPI->CHENCLR = (1UL << PPI_CHANNEL);
   NRF_SAADC->EVENTS_END = 0U;
 

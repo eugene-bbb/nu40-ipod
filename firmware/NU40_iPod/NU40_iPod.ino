@@ -31,6 +31,11 @@
 void setup() {
   Serial.begin(115200);                 // debug log only (USB)
 
+  // The DK's four green LEDs sit behind inverters, so they light on LOW, and the board package leaves the pins LOW.
+  // Drive them HIGH: nothing here uses them and lit LEDs only drain the battery.
+  const uint8_t boardLeds[] = {PIN_LED1, PIN_LED2, PIN_LED3, PIN_LED4};
+  for (uint8_t pin : boardLeds) digitalWrite(pin, HIGH);
+
   inputBegin();
   delay(30);
   const bool clearBonds = inputHeld(SW_BACK_PIN);
