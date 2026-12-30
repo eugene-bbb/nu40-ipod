@@ -11,12 +11,13 @@ final class MusicStore {
     private(set) var status: Status = .noClientID
     private(set) var lastMessage: String?
     let auth = SpotifyAuth()
+    @ObservationIgnored private let apple = AppleMusicStore()
 
     private struct Item { var title: String; var sub: String; var uri: String; var id: String }
     @ObservationIgnored private weak var link: DeviceLink?
     @ObservationIgnored private var lists: [Int: [Item]] = [:]
     @ObservationIgnored private var nowPlaying = (playing: false, volume: 50, shuffle: false)
-    @ObservationIgnored private let sep = "\u{1F}"
+    @ObservationIgnored let sep = "\u{1F}"
 
     // kinds: 0 playlists, 1 liked songs, 2 recently played, 3 podcasts (shows), 4 albums, 5 episodes of show #arg, 6 saved episodes
     func attach(to link: DeviceLink) {
@@ -30,6 +31,8 @@ final class MusicStore {
         link.onRequest("SG") { [weak self] a in self?.handleGet(a) }
         link.onRequest("SA") { [weak self] a in self?.coverAck(a) }
         link.onDeviceReady { [weak self] in self?.sendStatus() }
+        apple.attach(to: link, music: self)
+        link.onRequest("RG") { [weak self] _ in self?.touchSession(); self?.sendVolume() }    // the remote screen: volume only
     }
 
     // The iPhone's real output volume (the device's volume knob sends media keys; this tells it the result).
@@ -79,7 +82,7 @@ final class MusicStore {
         sendVolume()
     }
 
-    private func say(_ text: String) {
+    func say(_ text: String) {
         DispatchQueue.main.async { self.lastMessage = text }
         link?.send("SE \(text.utf8Truncated(60))")
     }
@@ -139,7 +142,7 @@ final class MusicStore {
         }
     }
 
-    private func clean(_ s: String, _ n: Int) -> String {
+    func clean(_ s: String, _ n: Int) -> String {
         s.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: sep, with: " ").utf8Truncated(n)
     }
 
@@ -409,7 +412,8 @@ final class MusicStore {
                 let sorted = images.sorted { ($0["width"] as? Int ?? 0) < ($1["width"] as? Int ?? 0) }
                 coverURL = (sorted.first { ($0["width"] as? Int ?? 0) >= 150 } ?? sorted.last)?["url"] as? String
                 nowPlaying = (playing, vol, shuffle)
-                coverCheck(coverURL)
+                let address = coverURL
+                showCover(address) { await Self.download(address) }
                 link?.send("SN \(playing ? 1 : 0) \(progress) \(duration) \(vol) \(shuffle ? 1 : 0)\(sep)\(clean(title, 90))\(sep)\(clean(artist, 60))\(sep)\(clean(album, 60))")
             } catch { /* silent: the device keeps showing the last state */ }
         }
@@ -424,22 +428,28 @@ final class MusicStore {
     @ObservationIgnored private var coverBusy = false
 
     private func handleGet(_ args: String) {
-        touchSession()
-        sendVolume()
-        let deviceHasCover = args.trimmingCharacters(in: .whitespaces) == "1"
-        if !deviceHasCover, !coverBusy { coverURL = nil }        // the device lost it (reboot, new connection): send again
+        screenPoll(deviceHasCover: args.trimmingCharacters(in: .whitespaces) == "1")
         sendNow()
     }
 
-    private func coverCheck(_ url: String?) {
-        if url == coverURL { return }
-        if url == nil { coverURL = nil; link?.send("SAC"); return }
-        coverURL = url
+    /// What every "now playing" request of a music screen needs, whichever service answers it.
+    func screenPoll(deviceHasCover: Bool) {
+        touchSession()
+        sendVolume()
+        if !deviceHasCover, !coverBusy { coverURL = nil }        // the device lost it (reboot, new connection): send again
+    }
+
+    /// `key` names the picture (nil: there is none); it is loaded and sent only when the device does not have it yet.
+    func showCover(_ key: String?, load: @escaping () async -> UIImage?) {
+        if key == coverURL { return }
+        if key == nil { coverURL = nil; link?.send("SAC"); return }
+        coverURL = key
         coverGen += 1
         let gen = coverGen
         coverBusy = true
         Task {
-            let lines = await Self.makeCoverLines(url: url!)
+            var lines: [String]?
+            if let img = await load() { lines = Self.makeCoverLines(img) }
             guard gen == coverGen else { return }
             guard let lines else { coverBusy = false; coverURL = nil; return }
             coverLines = lines
@@ -465,8 +475,12 @@ final class MusicStore {
         if coverSent >= coverLines.count { link?.send("SAE"); coverBusy = false }
     }
 
-    private static func makeCoverLines(url: String) async -> [String]? {
-        guard let u = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: data) else { return nil }
+    private static func download(_ url: String?) async -> UIImage? {
+        guard let url, let u = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: u) else { return nil }
+        return UIImage(data: data)
+    }
+
+    private static func makeCoverLines(_ img: UIImage) -> [String]? {
         let n = 104
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1

@@ -71,7 +71,7 @@ struct MusicInfoView: View {
             }
 
             Section {
-                Text("유튜브 뮤직과 애플 팟캐스트는 다른 앱이 곡을 골라 재생하거나 조작하는 공식 방법이 없어요. 이 iPhone은 재생 정보 서비스(AMS)도 열어 주지 않는 것으로 확인돼서, 현재는 Spotify만 기기에서 고르고 조작할 수 있어요.")
+                Text("유튜브 뮤직 같은 다른 음악 앱은 기기의 \"뮤직 리모컨\"에서 재생/정지, 곡 넘기기, 볼륨을 조절해요. 곡을 골라 트는 건 폰에서 해요.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text("참고") }
         }

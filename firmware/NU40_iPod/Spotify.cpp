@@ -5,6 +5,7 @@
 static int b64decode(const char* s, uint8_t* out, int cap);
 
 static int       status = SP_UNKNOWN;
+static char      src = 'S';                       // 'S' Spotify, 'A' Apple Music
 static SpItem    items[SP_MAX];
 static int       listKind = -1, listCount = 0;
 static bool      loading = false;
@@ -43,15 +44,25 @@ const MediaInfo& spNow() { return now; }
 bool spNowFresh() { return nowValid && millis() - nowAt < 7000; }
 bool spNowAnswered() { return (nowValid || nowNone) && millis() - nowAt < 7000; }
 
+void spSource(bool apple) {
+  const char s = apple ? 'A' : 'S';
+  if (s == src) return;
+  src = s;                                          // forget what the other service said
+  listKind = -1; listCount = 0; loading = false;
+  nowValid = nowNone = false;
+  errNew = false; errAt = 0;
+  coverOk = false; coverRev++;
+}
+
 void spRequestList(int kind, int arg) {
   listKind = kind;
   listCount = 0;
   loading = true;
   loadStart = millis();
-  linkSendf("SL %d %d", kind, arg);
+  linkSendf("%cL %d %d", src, kind, arg);
 }
-void spPlay(int kind, int idx) { linkSendf("SP %d %d", kind, idx); }
-void spCommand(const char* cmd) { linkSendf("SC %s", cmd); }
+void spPlay(int kind, int idx) { linkSendf("%cP %d %d", src, kind, idx); }
+void spCommand(const char* cmd) { linkSendf("%cC %s", src, cmd); }
 void spWatch(bool on) {
   watching = on;
   nextPollMs = 0;
@@ -61,7 +72,7 @@ void spWatch(bool on) {
 void spPoll() {
   if (watching && linkReady() && (int32_t)(millis() - nextPollMs) >= 0) {
     nextPollMs = millis() + 2000;
-    linkSendf("SG %d", coverOk ? 1 : 0);
+    linkSendf("%cG %d", src, coverOk ? 1 : 0);
   }
 }
 
@@ -142,7 +153,7 @@ static bool handler(const char* tag, char* args) {
     copyStr(now.title, sizeof(now.title), n > 1 ? f[1] : "");
     copyStr(now.artist, sizeof(now.artist), n > 2 ? f[2] : "");
     copyStr(now.album, sizeof(now.album), n > 3 ? f[3] : "");
-    strcpy(now.player, "Spotify");
+    strcpy(now.player, src == 'A' ? "Apple Music" : "Spotify");
     now.active = true;
     now.state = playing ? 1 : 0;
     now.rate = 1.0f;

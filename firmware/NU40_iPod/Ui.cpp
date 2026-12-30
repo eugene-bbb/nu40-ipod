@@ -16,10 +16,11 @@
 #include "Media.h"
 #include "Hid.h"
 #include "MusicUi.h"
+#include "RemoteUi.h"
 #include "NavUi.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_MENU, SCR_SETTINGS, SCR_STUB, SCR_BOOKS, SCR_READER,
-                        SCR_NOTIFS, SCR_NOTIF_DETAIL, SCR_CALL, SCR_SETTINGS_MENU, SCR_WIDGETS, SCR_THEME, SCR_VOCAB, SCR_PET, SCR_MUSIC, SCR_NAV };
+                        SCR_NOTIFS, SCR_NOTIF_DETAIL, SCR_CALL, SCR_SETTINGS_MENU, SCR_WIDGETS, SCR_THEME, SCR_VOCAB, SCR_PET, SCR_MUSIC, SCR_NAV, SCR_REMOTE };
 
 static Screen screen = SCR_HOME;
 // The wallpaper photo belongs to the home screen only; every other screen uses the plain theme.
@@ -27,11 +28,13 @@ static void setScreen(Screen s) { screen = s; bgSetWallpaperEnabled(s == SCR_HOM
 static int    menuSel = 0;
 static const char* stubName = "";
 
-enum MenuId : uint8_t { M_NOTIF, M_MUSIC, M_MAP, M_VOCAB, M_PET, M_BOOK, M_SETTINGS };
+enum MenuId : uint8_t { M_NOTIF, M_MUSIC, M_APPLE, M_REMOTE, M_MAP, M_VOCAB, M_PET, M_BOOK, M_SETTINGS };
 struct MenuItem { MenuId id; const char* label; uint16_t color; const uint8_t* icon; };
 static const MenuItem MENU[] = {
   {M_NOTIF,    "알림",     C_RED,     ICON_NOTIF},
-  {M_MUSIC,    "음악",     C_PINK,    ICON_MUSIC},
+  {M_MUSIC,    "스포티파이", C_PINK,    ICON_MUSIC},
+  {M_APPLE,    "애플 뮤직", C_RED,    ICON_MUSIC},
+  {M_REMOTE,   "뮤직 리모컨", C_PURPLE, ICON_MUSIC},
   {M_MAP,      "지도",     C_GREEN,   ICON_MAP},
   {M_VOCAB,    "단어장",   C_ORANGE,  ICON_VOCAB},
   {M_PET,      "다마고치", C_YELLOW,  ICON_PET},
@@ -42,6 +45,8 @@ static const int MENU_COUNT = sizeof(MENU) / sizeof(MENU[0]);
 
 #define MENU_TOP   34
 #define MENU_ROW   26
+#define MENU_VIS   7               // rows on screen above the hint line
+static int menuTop = 0;
 #define ROW_BASE   18       // text baseline inside a row
 
 static bool batteryDirty = false;
@@ -219,7 +224,8 @@ static void drawHome() {
 
 // ---------------------------------------------------------------- Menu
 static void drawMenuRow(int i) {
-  const int y = MENU_TOP + i * MENU_ROW;
+  if (i < menuTop || i >= menuTop + MENU_VIS) return;
+  const int y = MENU_TOP + (i - menuTop) * MENU_ROW;
   const bool sel = (i == menuSel);
   bgFill(6, y, SCREEN_W - 12, MENU_ROW - 2);
   if (sel) tft.fillRoundRect(8, y, SCREEN_W - 16, MENU_ROW - 2, 8, C_SEL);
@@ -239,16 +245,32 @@ static void drawMenuRow(int i) {
   }
 }
 
+static bool scrollMenu() {                                        // keep the selection in view
+  const int old = menuTop;
+  if (menuSel < menuTop) menuTop = menuSel;
+  if (menuSel >= menuTop + MENU_VIS) menuTop = menuSel - MENU_VIS + 1;
+  return old != menuTop;
+}
+
+static void drawMenuRows() {
+  for (int i = 0; i < MENU_COUNT; i++) drawMenuRow(i);
+  const int track = MENU_VIS * MENU_ROW - 2;                      // scroll bar at the right edge
+  bgFill(315, MENU_TOP, 3, track);
+  tft.fillRect(315, MENU_TOP + track * menuTop / MENU_COUNT, 3, track * MENU_VIS / MENU_COUNT, C_FAINT);
+}
+
 static void drawMenu() {
   bgFill(0, 0, SCREEN_W, SCREEN_H);
   statusBarDraw(LEFT_CLOCK);
-  for (int i = 0; i < MENU_COUNT; i++) drawMenuRow(i);
+  scrollMenu();
+  drawMenuRows();
   textCenter(SCREEN_W / 2, 236, "왼쪽 홈   OK 선택", C_FAINT, FONT_KO);
 }
 
 static void moveMenu(int dir) {
   int old = menuSel;
   menuSel = (menuSel + dir + MENU_COUNT) % MENU_COUNT;
+  if (scrollMenu()) { drawMenuRows(); return; }
   drawMenuRow(old);
   drawMenuRow(menuSel);
 }
@@ -666,6 +688,7 @@ static void goTo(Screen s) {
     case SCR_VOCAB:    vocabUiEnter(); break;
     case SCR_PET:      petUiEnter(); break;
     case SCR_MUSIC:    musicUiEnter(); break;
+    case SCR_REMOTE:   remoteUiEnter(); break;
     case SCR_NAV:      navUiEnter(); break;
   }
 }
@@ -689,6 +712,7 @@ static void redrawCurrent() {
     case SCR_VOCAB:    vocabUiRedraw(); break;
     case SCR_PET:      petUiRedraw(); break;
     case SCR_MUSIC:    musicUiRedraw(); break;
+    case SCR_REMOTE:   remoteUiRedraw(); break;
     case SCR_NAV:      navUiRedraw(); break;
   }
 }
@@ -740,6 +764,7 @@ static void drawVolOverlay() {
 void uiVolume(int delta) {
   if (delta == 0 || screen == SCR_CALL) return;
   if (screen == SCR_MUSIC) { musicUiVolume(delta); return; }
+  if (screen == SCR_REMOTE) { remoteUiVolume(delta); return; }
   const int n = min(abs(delta), 4);
   for (int i = 0; i < n; i++) volStep(delta > 0 ? +1 : -1);
   if (screen == SCR_READER || bannerOn) return;                  // the reader owns the whole screen
@@ -786,7 +811,9 @@ void uiHandle(InputEvent e) {
           case M_BOOK:     goTo(SCR_BOOKS); break;
           case M_VOCAB:    goTo(SCR_VOCAB); break;
           case M_PET:      goTo(SCR_PET); break;
-          case M_MUSIC:    goTo(SCR_MUSIC); break;
+          case M_MUSIC:    musicUiSource(false); goTo(SCR_MUSIC); break;
+          case M_APPLE:    musicUiSource(true); goTo(SCR_MUSIC); break;
+          case M_REMOTE:   goTo(SCR_REMOTE); break;
           case M_MAP:      goTo(SCR_NAV); break;
           case M_SETTINGS: setSel = 0; goTo(SCR_SETTINGS_MENU); break;
           default: stubName = MENU[menuSel].label; goTo(SCR_STUB); break;
@@ -838,6 +865,9 @@ void uiHandle(InputEvent e) {
       if (vocabUiEvent(e)) goTo(SCR_MENU);
       break;
 
+    case SCR_REMOTE:
+      if (remoteUiEvent(e)) goTo(SCR_MENU);
+      break;
     case SCR_MUSIC:
       if (musicUiEvent(e)) { musicUiLeave(); goTo(SCR_MENU); }
       break;
@@ -885,6 +915,7 @@ void uiEncoder(int delta) {
     case SCR_VOCAB:   vocabUiEncoder(delta); break;
     case SCR_PET:     petUiEncoder(delta); break;
     case SCR_MUSIC:   musicUiEncoder(delta); break;
+    case SCR_REMOTE:  remoteUiVolume(delta); break;
     case SCR_NAV:     navUiEncoder(delta); break;
     case SCR_READER:  readerEncoder(delta); break;
     default: break;
@@ -924,6 +955,7 @@ void uiUpdate() {
   if (screen == SCR_VOCAB) vocabUiUpdate();
   if (screen == SCR_PET) petUiUpdate();
   if (screen == SCR_MUSIC) musicUiUpdate();
+  if (screen == SCR_REMOTE) remoteUiUpdate();
   if (screen == SCR_NAV) navUiUpdate();
   if (screen == SCR_MENU) {                        // care badge on the pet row
     static bool petBadge = false;

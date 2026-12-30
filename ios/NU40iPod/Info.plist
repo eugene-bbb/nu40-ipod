@@ -68,6 +68,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>기기에서 음악 보관함의 재생목록과 앨범을 고르고, 재생 중인 곡 정보를 보여주기 위해 사용합니다.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>NU40 iPod 기기와 블루투스로 연결해 시계, 배터리 상태, 책, 알림 등을 주고받습니다.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

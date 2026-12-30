@@ -8,6 +8,7 @@ enum { SP_UNKNOWN = -1, SP_NO_ID = 0, SP_LOGGED_OUT = 1, SP_READY = 2 };
 struct SpItem { char title[58]; char sub[34]; };
 
 void spBegin();
+void spSource(bool apple);                        // the same requests and replies for Apple Music (tags A.. instead of S..)
 int  spStatus();                                  // SP_*
 void spAskStatus();
 // lists: 0 playlists, 1 liked songs, 2 recent, 3 podcasts, 4 albums, 5 episodes of podcast #arg

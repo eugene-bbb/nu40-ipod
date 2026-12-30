@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include "Input.h"
 
+void musicUiSource(bool apple);        // which app the screens are: Spotify or Apple Music (set before entering)
 void musicUiEnter();
 bool musicUiEvent(InputEvent e);      // true = back to the main menu
 void musicUiEncoder(int delta);       // volume

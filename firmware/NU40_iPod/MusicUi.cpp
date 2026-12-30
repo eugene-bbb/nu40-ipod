@@ -21,6 +21,9 @@ static uint32_t shownTrack = 0, shownRev = 0, nextSecMs = 0, nextEqMs = 0, volUn
 static uint8_t shownState = 255, shownShuffle = 255;
 static int shownSec = -1;
 static bool shownActive = false, shownSpotify = false;
+static bool apple = false;
+void musicUiSource(bool a) { apple = a; spSource(a); }
+static bool ready() { return apple || spStatus() == SP_READY; }   // Apple Music needs no login
 
 // What is playing: the Spotify answer from the phone while it is fresh, otherwise the iPhone's media service.
 static const MediaInfo& cur() { return spNowFresh() ? spNow() : mediaInfo(); }
@@ -31,7 +34,7 @@ static float posOf(const MediaInfo& m) {
   if (m.duration > 0 && p > m.duration) p = m.duration;
   return p;
 }
-static bool useSpotify() { return spStatus() == SP_READY && spNowFresh(); }
+static bool useSpotify() { return ready() && spNowFresh(); }      // the phone app drives the chosen player
 static uint32_t volSeenAt = 0;
 static void showVolume();
 static void sendCmd(MediaCmd c) {
@@ -182,15 +185,14 @@ static void drawNoMusic() {
   tft.fillCircle(cx - 12, cy + 20, 12, C_PINK); tft.fillCircle(cx + 18, cy + 12, 12, C_PINK);
   tft.fillRect(cx - 3, cy - 22, 5, 42, C_PINK); tft.fillRect(cx + 27, cy - 30, 5, 42, C_PINK);
   tft.fillTriangle(cx - 3, cy - 22, cx + 32, cy - 30, cx + 32, cy - 18, C_PINK);
-  if (spStatus() == SP_READY) {
-    textCenter(cx, 146, "Spotify에서 재생 중인 곡이 없어요", C_TEXT, FONT_KO);
+  if (ready()) {
+    textCenter(cx, 146, apple ? "Apple Music에서 재생 중인 곡이 없어요" : "Spotify에서 재생 중인 곡이 없어요", C_TEXT, FONT_KO);
     textCenter(cx, 170, "위쪽 버튼으로 돌아가 목록에서 골라 보세요", C_SUBTEXT, FONT_KO);
   } else {
     textCenter(cx, 146, "Spotify를 연결하면 곡을 고를 수 있어요", C_TEXT, FONT_KO);
     textCenter(cx, 170, "폰 앱 > 음악 에서 설정해 주세요", C_SUBTEXT, FONT_KO);
   }
-  textCenter(cx, 196, "다른 앱(유튜브 뮤직 등)은 조작만 돼요:", C_FAINT, FONT_KO);
-  textCenter(cx, 214, "OK 재생  좌우 이전·다음  노브 볼륨", C_FAINT, FONT_KO);
+  textCenter(cx, 206, "OK 재생  좌우 이전·다음  노브 볼륨", C_FAINT, FONT_KO);
 }
 
 // ============================================================ screens
@@ -287,6 +289,9 @@ static bool listShownLoading = false;
 static const char* const HUB[] = {"지금 재생 중", "내 플레이리스트", "좋아요 표시한 곡", "최근 재생한 곡", "팟캐스트 (구독)", "저장한 에피소드", "저장한 앨범"};
 static const int HUB_KIND[] = {-1, 0, 1, 2, 3, 6, 4};
 static const int HUB_N = 7;
+static const char* const AP_HUB[] = {"지금 재생 중", "내 재생목록", "최근 추가한 곡", "최근 재생한 곡", "앨범"};
+static const int AP_KIND[] = {-1, 0, 1, 2, 4};
+static int hubCount() { return apple ? 5 : HUB_N; }
 
 static void rowBg(int y, bool sel) {
   bgFill(6, y, SCREEN_W - 12, LH - 1);
@@ -297,10 +302,10 @@ static void drawHubRow(int i) {
   const int y = 32 + i * 26;
   bgFill(6, y, SCREEN_W - 12, 25);
   if (i == hubSel) tft.fillRoundRect(8, y, SCREEN_W - 16, 24, 8, C_SEL);
-  uint16_t col = i == 0 ? C_PINK : (spStatus() == SP_READY ? C_GREEN : C_FAINT);
+  uint16_t col = i == 0 ? C_PINK : apple ? C_RED : (spStatus() == SP_READY ? C_GREEN : C_FAINT);
   tft.fillRoundRect(16, y + 2, 20, 20, 6, col);
   tft.fillTriangle(22, y + 6, 22, y + 18, 31, y + 12, C_BLACK);
-  textDraw(46, y + 18, HUB[i], spStatus() == SP_READY || i == 0 ? C_TEXT : C_SUBTEXT, FONT_KO);
+  textDraw(46, y + 18, apple ? AP_HUB[i] : HUB[i], ready() || i == 0 ? C_TEXT : C_SUBTEXT, FONT_KO);
   if (i == 0 && cur().active && cur().title[0]) {
     char fit[64];
     textFit(cur().title, 110, fontFor(cur().title), fit, sizeof(fit));
@@ -309,7 +314,7 @@ static void drawHubRow(int i) {
 }
 
 static void drawHubHint() {
-  const int st = spStatus();
+  const int st = apple ? SP_READY : spStatus();
   const char* msg = st == SP_READY ? "OK 선택   왼쪽 메뉴"
                   : st == SP_LOGGED_OUT ? "폰 앱 > 음악 에서 Spotify에 로그인해 주세요"
                   : st == SP_NO_ID ? "폰 앱 > 음악 에서 Spotify를 설정해 주세요"
@@ -323,14 +328,14 @@ static void drawHub() {
   spWatch(true);
   bgFill(0, 0, SCREEN_W, SCREEN_H);
   statusBarDraw(LEFT_CLOCK);
-  for (int i = 0; i < HUB_N; i++) drawHubRow(i);
+  for (int i = 0; i < hubCount(); i++) drawHubRow(i);
   drawHubHint();
-  if (spStatus() == SP_UNKNOWN) spAskStatus();
+  if (!apple && spStatus() == SP_UNKNOWN) spAskStatus();
 }
 
 static void moveHub(int d) {
   const int old = hubSel;
-  hubSel = (hubSel + d + HUB_N) % HUB_N;
+  hubSel = (hubSel + d + hubCount()) % hubCount();
   drawHubRow(old);
   drawHubRow(hubSel);
 }
@@ -354,6 +359,7 @@ static void drawListRow(int r) {
 }
 
 static const char* listTitle(int kind) {
+  if (apple) { for (int i = 1; i < hubCount(); i++) if (AP_KIND[i] == kind) return AP_HUB[i]; }
   static const char* const T[] = {"내 플레이리스트", "좋아요 표시한 곡", "최근 재생한 곡", "팟캐스트 (구독)", "저장한 앨범", "에피소드", "저장한 에피소드"};
   return T[kind >= 0 && kind < 7 ? kind : 0];
 }
@@ -371,10 +377,10 @@ static void drawListBody() {
       char w[3][64];
       const int n = textWrap(e, SCREEN_W - 40, FONT_KO, &w[0][0], 64, 3);
       for (int i = 0; i < n; i++) textCenter(SCREEN_W / 2, 132 + i * 22, w[i], C_YELLOW, FONT_KO);
-    } else if (k == 3) {
+    } else if (k == 3 && !apple) {
       textCenter(SCREEN_W / 2, 148, "Spotify 앱 > 내 라이브러리에서", C_FAINT, FONT_KO);
       textCenter(SCREEN_W / 2, 168, "팟캐스트를 팔로우하면 나와요", C_FAINT, FONT_KO);
-    } else if (k == 6) {
+    } else if (k == 6 && !apple) {
       textCenter(SCREEN_W / 2, 148, "Spotify에서 에피소드를", C_FAINT, FONT_KO);
       textCenter(SCREEN_W / 2, 168, "저장(+)하면 나와요", C_FAINT, FONT_KO);
     }
@@ -388,7 +394,7 @@ static void drawListBody() {
 
 static void openList(int kind, int arg) {
   ui = U_LIST;
-  if (spStatus() != SP_READY) { showToast("먼저 폰 앱에서 Spotify를 설정해 주세요"); ui = U_HUB; return; }
+  if (!ready()) { showToast("먼저 폰 앱에서 Spotify를 설정해 주세요"); ui = U_HUB; return; }
   listSel = listTop = 0;
   spRequestList(kind, arg);
   bgFill(0, 0, SCREEN_W, SCREEN_H);
@@ -431,7 +437,7 @@ bool musicUiEvent(InputEvent e) {
     else if (e == EV_UP) moveHub(-1);
     else if (e == EV_OK || e == EV_RIGHT) {
       if (hubSel == 0) { drawNow(); }
-      else { listBackKind = -1; openList(HUB_KIND[hubSel], 0); }
+      else { listBackKind = -1; openList(apple ? AP_KIND[hubSel] : HUB_KIND[hubSel], 0); }
     }
     return false;
   }
@@ -444,7 +450,7 @@ bool musicUiEvent(InputEvent e) {
     else if (e == EV_UP) moveList(-1);
     else if ((e == EV_OK || e == EV_RIGHT) && spListCount() > 0 && !spListLoading()) {
       const int kind = spListKind();
-      if (kind == 3) { listBackKind = 3; openList(5, listSel); }
+      if (kind == 3 && !apple) { listBackKind = 3; openList(5, listSel); }
       else { spPlay(kind, listSel); drawNow(); showToast("재생을 요청했어요"); }
     }
     return false;
@@ -490,7 +496,7 @@ void musicUiUpdate() {
   if (ui == U_NOW) updateNow();
   else if (ui == U_LIST) {
     if (spListCount() != listShownCount || spListLoading() != listShownLoading || (spListLoading() && spListTimedOut())) drawListBody();
-  } else {
+  } else if (!apple) {
     static int lastSt = -2;
     if (spStatus() != lastSt) { lastSt = spStatus(); drawHub(); }
   }
