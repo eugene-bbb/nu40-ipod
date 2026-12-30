@@ -151,14 +151,15 @@ struct FeatureRow: Identifiable {
     let color: Color
     let available: Bool
     var destination: Destination? = nil
+    var icon: String? = nil      // a picture in the bundle instead of the symbol tile
 
     enum Destination { case books, notifications, home, vocab, pet, music, appleMusic, nav }
 
     static let all: [FeatureRow] = [
         .init(title: "홈 화면 · 배경화면", detail: "시계, 날씨, 일정 위젯", symbol: "house.fill", color: .indigo, available: true, destination: .home),
         .init(title: "알림 필터", detail: "카톡·문자·전화·인스타·메일 중 고른 것만", symbol: "bell.badge.fill", color: .red, available: true, destination: .notifications),
-        .init(title: "음악 · 팟캐스트 (Spotify)", detail: "기기에서 고르고 바로 재생", symbol: "music.note", color: .pink, available: true, destination: .music),
-        .init(title: "애플 뮤직", detail: "기기에서 고르고 바로 재생", symbol: "music.note.list", color: .red, available: true, destination: .appleMusic),
+        .init(title: "음악 · 팟캐스트 (Spotify)", detail: "기기에서 고르고 바로 재생", symbol: "music.note", color: .pink, available: true, destination: .music, icon: "icon-spotify"),
+        .init(title: "애플 뮤직", detail: "기기에서 고르고 바로 재생", symbol: "music.note.list", color: .red, available: true, destination: .appleMusic, icon: "icon-applemusic"),
         .init(title: "길찾기", detail: "즐겨찾기 목적지까지 대중교통 단계별 안내", symbol: "map.fill", color: .green, available: true, destination: .nav),
         .init(title: "단어장", detail: "오늘의 단어, 퀴즈, 내 단어", symbol: "character.book.closed.fill", color: .orange, available: true, destination: .vocab),
         .init(title: "다마고치", detail: "키우기, 놀이, 진화 · 공부하면 간식", symbol: "pawprint.fill", color: .yellow, available: true, destination: .pet),
@@ -194,10 +195,17 @@ private struct FeatureRowView: View {
 
     private var content: some View {
         HStack(spacing: 12) {
-            Image(systemName: row.symbol)
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(row.color.gradient, in: RoundedRectangle(cornerRadius: 7))
+            if let icon = row.icon, let art = UIImage(named: icon) {
+                Image(uiImage: art)
+                    .resizable()
+                    .frame(width: 30, height: 30)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            } else {
+                Image(systemName: row.symbol)
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(row.color.gradient, in: RoundedRectangle(cornerRadius: 7))
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                 Text(row.detail).font(.caption).foregroundStyle(.secondary)

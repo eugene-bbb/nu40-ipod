@@ -17,6 +17,7 @@
 #include "Hid.h"
 #include "MusicUi.h"
 #include "RemoteUi.h"
+#include "AppIcons.h"
 #include "NavUi.h"
 
 enum Screen : uint8_t { SCR_HOME, SCR_MENU, SCR_SETTINGS, SCR_STUB, SCR_BOOKS, SCR_READER,
@@ -29,11 +30,11 @@ static int    menuSel = 0;
 static const char* stubName = "";
 
 enum MenuId : uint8_t { M_NOTIF, M_MUSIC, M_APPLE, M_REMOTE, M_MAP, M_VOCAB, M_PET, M_BOOK, M_SETTINGS };
-struct MenuItem { MenuId id; const char* label; uint16_t color; const uint8_t* icon; };
+struct MenuItem { MenuId id; const char* label; uint16_t color; const uint8_t* icon; const uint16_t* art; };   // art: a full app icon instead of tile + glyph
 static const MenuItem MENU[] = {
   {M_NOTIF,    "알림",     C_RED,     ICON_NOTIF},
-  {M_MUSIC,    "스포티파이", C_PINK,    ICON_MUSIC},
-  {M_APPLE,    "애플 뮤직", C_RED,    ICON_MUSIC},
+  {M_MUSIC,    "스포티파이", C_PINK,    ICON_MUSIC, APPICON_SPOTIFY},
+  {M_APPLE,    "애플 뮤직", C_RED,    ICON_MUSIC, APPICON_APPLE},
   {M_REMOTE,   "뮤직 리모컨", C_PURPLE, ICON_MUSIC},
   {M_MAP,      "지도",     C_GREEN,   ICON_MAP},
   {M_VOCAB,    "단어장",   C_ORANGE,  ICON_VOCAB},
@@ -223,14 +224,27 @@ static void drawHome() {
 }
 
 // ---------------------------------------------------------------- Menu
+static void drawAppIcon(int x, int y, const uint16_t* art) {
+  tft.startWrite();
+  for (int r = 0; r < APPICON_SIZE; r++)
+    for (int c = 0; c < APPICON_SIZE; c++) {
+      const uint16_t v = art[r * APPICON_SIZE + c];
+      if (v != APPICON_CLEAR) tft.writePixel(x + c, y + r, v);
+    }
+  tft.endWrite();
+}
+
 static void drawMenuRow(int i) {
   if (i < menuTop || i >= menuTop + MENU_VIS) return;
   const int y = MENU_TOP + (i - menuTop) * MENU_ROW;
   const bool sel = (i == menuSel);
   bgFill(6, y, SCREEN_W - 12, MENU_ROW - 2);
   if (sel) tft.fillRoundRect(8, y, SCREEN_W - 16, MENU_ROW - 2, 8, C_SEL);
-  tft.fillRoundRect(16, y + 1, 22, 22, 6, MENU[i].color);          // app-icon tile
-  drawIcon(19, y + 4, MENU[i].icon, MENU[i].color);
+  if (MENU[i].art) drawAppIcon(16, y + 1, MENU[i].art);
+  else {
+    tft.fillRoundRect(16, y + 1, 22, 22, 6, MENU[i].color);        // app-icon tile
+    drawIcon(19, y + 4, MENU[i].icon, MENU[i].color);
+  }
   textDraw(48, y + ROW_BASE, MENU[i].label, C_TEXT, FONT_KO);
   if (MENU[i].id == M_NOTIF && notifyUnread() > 0) {
     char b[8];

@@ -17,7 +17,7 @@ An iPod-style handheld that works with an iPhone **over Bluetooth Low Energy onl
 |---|---|
 | **Home** | Clock, battery, weather / next event / phone battery widgets, wallpaper and themes set from the app |
 | **Notifications** | Receives iPhone notifications (ANCS) and filters them per app and per sender |
-| **Music** | Browse and play Spotify songs and podcasts, album cover, transport controls, volume |
+| **Spotify** | Browse and play Spotify songs and podcasts, album cover, transport controls, volume |
 | **Apple Music** | Pick and play playlists, albums and recent songs from your library, with song info, cover art, controls and volume |
 | **Music remote** | Play / pause, skip and volume for whatever the phone is playing, such as YouTube Music (Bluetooth media keys) |
 | **Map** | Public-transit directions. Real-time bus and subway arrival per leg, step-by-step guidance that follows your GPS |
