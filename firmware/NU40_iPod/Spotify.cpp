@@ -1,5 +1,6 @@
 #include "Spotify.h"
 #include "Link.h"
+#include "Hid.h"
 
 static int b64decode(const char* s, uint8_t* out, int cap);
 
@@ -92,6 +93,7 @@ static int split(char* s, char** f, int max) {
 
 static bool handler(const char* tag, char* args) {
   if (strcmp(tag, "SPS") == 0) { status = atoi(args); return true; }
+  if (strcmp(tag, "SWK") == 0) { hidKey(HK_PLAYPAUSE); return true; }   // phone app: wake the sleeping music app
   if (strcmp(tag, "SV") == 0) { phoneVol = constrain(atoi(args), 0, 100); phoneVolAt = millis(); return true; }
   if (strcmp(tag, "SE") == 0) { copyStr(err, sizeof(err), args); errNew = true; errAt = millis(); return true; }
   if (strcmp(tag, "SLB") == 0) {

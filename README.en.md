@@ -132,6 +132,7 @@ No secret is stored in this repository. Prepare only the keys for the features y
 
 ## Known limits
 
+- When Spotify falls asleep in the background, the device wakes it with the Bluetooth play key and then starts playback. This may not work after the app was force-quit or the phone restarted; open Spotify once in that case. It does not try while another app is playing audio.
 - The device does not store book text. It fetches the lines it needs over BLE, so the iPhone must be in range with the app not killed while you read.
 - Charging is detected from USB power (VBUS). The board must charge the battery through USB-C for this to be accurate.
 - Real-time arrival data is Seoul only.

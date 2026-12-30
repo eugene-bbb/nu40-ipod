@@ -233,7 +233,7 @@ final class MusicStore {
 
     private func listDevices() async throws -> [Device] {
         let (c, j) = try await call("GET", "/me/player/devices")
-        guard c == 200 else { return [] }
+        guard c == 200 else { throw SpotifyError.http(c, reason(j)) }
         return ((j["devices"] as? [[String: Any]]) ?? []).compactMap { d in
             guard let id = d["id"] as? String else { return nil }
             return Device(id: id, name: (d["name"] as? String) ?? "", type: (d["type"] as? String) ?? "",
@@ -254,7 +254,10 @@ final class MusicStore {
         return b.0 && b.1 - a.1 >= 500
     }
 
-    @ObservationIgnored private var lastDeviceID: String?
+    /// The player we last saw. Kept across launches: the phone drops out of the device list seconds after Spotify is paused.
+    @ObservationIgnored private var lastDeviceID: String? = UserDefaults.standard.string(forKey: "spotify.deviceID") {
+        didSet { if let lastDeviceID { UserDefaults.standard.set(lastDeviceID, forKey: "spotify.deviceID") } }
+    }
 
     private func pickDevice() async throws -> Device? {
         let devices = try await listDevices()
@@ -264,21 +267,50 @@ final class MusicStore {
             ?? usable.first { $0.type == "Smartphone" } ?? usable.first
     }
 
+    @ObservationIgnored private var waking = false
+
+    private func startPlayback(_ body: [String: Any], on id: String) async throws -> (Int, [String: Any]) {
+        try await call("PUT", "/me/player/play", query: ["device_id": id], body: body)
+    }
+
+    /// Spotify paused in the background drops out of the Web API (no device, or 404). The device presses its Bluetooth
+    /// play key, so iOS resumes the music app without leaving the current screen, and then playback is started again.
+    private func wakeAndStart(_ body: [String: Any]) async throws -> (String, (Int, [String: Any]))? {
+        // another app is audible: the key would pause that one instead of waking Spotify
+        guard !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return nil }
+        waking = true
+        defer { waking = false }
+        link?.send("SWK")
+        for _ in 0..<8 {
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let id = try await pickDevice()?.id ?? lastDeviceID else { continue }
+            let res = try await startPlayback(body, on: id)
+            if res.0 != 404 { return (id, res) }
+        }
+        // the key may have started some other app: stop it again
+        if AVAudioSession.sharedInstance().isOtherAudioPlaying { link?.send("SWK") }
+        return nil
+    }
+
     /// Starts playback right away (the device screen updates after about a second) and checks afterwards that the music really runs.
     private func play(_ body: [String: Any]) async {
+        guard !waking else { return }                                  // a second press must not send the key twice
+        let background = await UIApplication.shared.beginBackgroundTask()
+        defer { Task { @MainActor in UIApplication.shared.endBackgroundTask(background) } }
         do {
             var deviceID = lastDeviceID
-            if deviceID == nil {
-                guard let d = try await pickDevice() else { say("폰 Spotify 앱을 열어 주세요"); return }
-                deviceID = d.id
+            if deviceID == nil { deviceID = try await pickDevice()?.id }
+            var res: (Int, [String: Any]) = (404, [:])
+            if let id = deviceID { res = try await startPlayback(body, on: id) }
+            if res.0 == 404, let id = try await pickDevice()?.id {       // the remembered player is gone: look again
+                deviceID = id
+                res = try await startPlayback(body, on: id)
             }
-            var (c, j) = try await call("PUT", "/me/player/play", query: ["device_id": deviceID!], body: body)
-            if c == 404 {                                              // the remembered player is gone: look again
-                lastDeviceID = nil
-                guard let d = try await pickDevice() else { say("폰 Spotify 앱을 열어 주세요"); return }
-                deviceID = d.id
-                (c, j) = try await call("PUT", "/me/player/play", query: ["device_id": d.id], body: body)
+            if res.0 == 404 {
+                guard let woken = try await wakeAndStart(body) else { say("폰 Spotify 앱을 열어 주세요"); return }
+                (deviceID, res) = (woken.0, woken.1)
             }
+            let (c, j) = res
             switch c {
             case 200...204:
                 lastDeviceID = deviceID
@@ -322,6 +354,22 @@ final class MusicStore {
                     if (200...204).contains(res.0) { nowPlaying.shuffle.toggle() }
                 default: return
                 }
+                // a paused Spotify drops out too: the play key resumes it, then next / previous / shuffle are repeated
+                if res.0 == 404, !(c == "toggle" && nowPlaying.playing), !waking,
+                   !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+                    waking = true
+                    defer { waking = false }
+                    link?.send("SWK")
+                    try await Task.sleep(nanoseconds: 1_500_000_000)
+                    switch c {
+                    case "next": res = try await call("POST", "/me/player/next")
+                    case "prev": res = try await call("POST", "/me/player/previous")
+                    case "shuffle":
+                        res = try await call("PUT", "/me/player/shuffle", query: ["state": nowPlaying.shuffle ? "false" : "true"])
+                        if (200...204).contains(res.0) { nowPlaying.shuffle.toggle() }
+                    default: res = (204, [:]); nowPlaying.playing = true      // the key itself resumed playback
+                    }
+                }
                 if res.0 == 404 { say("재생 중인 기기가 없어요") }
                 else if res.0 == 403 { say(reason(res.1).contains("PREMIUM") ? "Spotify 프리미엄이 필요해요" : "허용되지 않는 동작이에요") }
                 try? await Task.sleep(nanoseconds: 400_000_000)
@@ -339,6 +387,7 @@ final class MusicStore {
             do {
                 let (c, j) = try await call("GET", "/me/player", query: ["additional_types": "episode"])
                 guard c == 200, let item = j["item"] as? [String: Any] else { link?.send("SN -"); return }
+                if let d = j["device"] as? [String: Any], (d["type"] as? String) == "Smartphone", let id = d["id"] as? String { lastDeviceID = id }
                 let playing = (j["is_playing"] as? Bool) ?? false
                 let shuffle = (j["shuffle_state"] as? Bool) ?? false
                 let progress = (j["progress_ms"] as? Int) ?? 0

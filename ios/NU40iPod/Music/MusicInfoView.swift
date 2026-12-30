@@ -66,7 +66,7 @@ struct MusicInfoView: View {
 
             Section("기기에서는") {
                 Label("음악 메뉴에서 플레이리스트, 좋아요 한 곡, 최근 재생, 팟캐스트, 앨범을 골라 바로 재생해요.", systemImage: "list.bullet")
-                Label("폰은 만지지 않아도 되지만 Spotify 앱이 한 번은 열려 있었어야 해요 (백그라운드면 충분해요).", systemImage: "iphone")
+                Label("폰은 만지지 않아도 돼요. Spotify가 잠들어 있으면 기기가 깨워서 틀어요. 강제 종료했거나 폰을 다시 켰다면 한 번 열어 주세요.", systemImage: "iphone")
                 Label("이 iPhone은 Spotify 볼륨을 앱으로 못 바꿔요. 볼륨은 폰 버튼으로 조절해 주세요.", systemImage: "speaker.wave.2")
             }
 
