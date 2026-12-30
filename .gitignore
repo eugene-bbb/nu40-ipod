@@ -27,7 +27,8 @@ NU40_Ebook_Reader/bookmark.json
 
 # ── 중복 압축본 / 비어 있는 폴더 ──
 *.zip
-tools/
+tools/*
+!tools/app-refresh/
 
 # ── 케이스 CAD (외부 부품 모델 포함 가능, 올릴지 확인 후 제거) ──
 ipod_case_out/

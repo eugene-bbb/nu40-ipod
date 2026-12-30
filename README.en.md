@@ -42,6 +42,7 @@ If you hold the back (left) button while powering on, the stored pairing is eras
 |---|---|
 | `firmware/NU40_iPod/` | Device firmware (Arduino, Bluefruit / SoftDevice) |
 | `ios/` | iPhone app (XcodeGen project) |
+| `tools/app-refresh/` | Scripts that renew the 7-day expiry of a free Apple account (macOS) |
 | `docs/PROTOCOL.md` | Device ⇄ app BLE protocol (Korean) |
 | `docs/WIRING.md` | Wiring for the TFT and the encoder, orientation settings |
 
@@ -75,7 +76,31 @@ xcodegen generate
 open NU40iPod.xcodeproj
 ```
 
-**Change `DEVELOPMENT_TEAM` in `ios/project.yml` to your own Apple developer team ID** (or pick a Team under Signing & Capabilities in Xcode), then install on your iPhone.
+**Change `DEVELOPMENT_TEAM` in `ios/project.yml` to your own Apple developer team ID** (or pick a Team under Signing & Capabilities in Xcode), then install on your iPhone. With a free account, also change `PRODUCT_BUNDLE_IDENTIFIER` (`com.nucode.nu40ipod`) to a value of your own.
+
+After the first install, the app opens only once you trust it on the iPhone: **Settings > General > VPN & Device Management > Developer App > Trust**.
+
+#### Auto-renewing the 7-day expiry (free Apple account)
+
+An app installed with a free account stops opening after 7 days. With `tools/app-refresh/` turned on, your Mac rebuilds and reinstalls it before that happens. (A paid developer account lasts a year, so you do not need this.)
+
+**Install by hand once** with the steps above, then turn it on.
+
+```bash
+xcrun devicectl list devices    # find your iPhone's name or identifier
+```
+
+```bash
+./tools/app-refresh/install.sh "My iPhone"
+```
+
+- It checks every 3 hours. With less than 3 days left, it opens a Terminal window and reinstalls, then shows a notification. It also reinstalls once right after you turn it on.
+- The Mac must be on and logged in, and the iPhone on the same Wi-Fi or plugged in. If the iPhone is not seen by the last day, you get a warning.
+- If the repository is under Desktop or Documents, you may have to allow Terminal to access that folder.
+- It builds whatever code is on the Mac at that moment. If the build is broken, the reinstall fails and you are notified.
+- Logs: `check.log` and `build.log` in `~/Library/Application Support/nu40ipod-refresh/`
+- Run `install.sh` again if the repository or the iPhone changes. Turn it off with `./tools/app-refresh/install.sh --remove`
+- The script messages are in Korean.
 
 ### 3. First connection
 

@@ -42,6 +42,7 @@
 |---|---|
 | `firmware/NU40_iPod/` | 기기 펌웨어 (Arduino, Bluefruit/SoftDevice) |
 | `ios/` | iPhone 앱 (XcodeGen 프로젝트) |
+| `tools/app-refresh/` | 무료 Apple 계정의 7일 만료를 자동으로 갱신하는 스크립트 (macOS) |
 | `docs/PROTOCOL.md` | 기기 ⇄ 앱 BLE 프로토콜 |
 | `docs/WIRING.md` | 배선(TFT, 엔코더 핀)과 방향 설정 |
 
@@ -75,7 +76,30 @@ xcodegen generate
 open NU40iPod.xcodeproj
 ```
 
-`ios/project.yml`의 `DEVELOPMENT_TEAM`을 **본인 Apple 개발자 팀 ID로 바꾸고**(또는 Xcode의 Signing & Capabilities에서 Team 선택) 기기에 설치하세요.
+`ios/project.yml`의 `DEVELOPMENT_TEAM`을 **본인 Apple 개발자 팀 ID로 바꾸고**(또는 Xcode의 Signing & Capabilities에서 Team 선택) 기기에 설치하세요. 무료 계정이면 `PRODUCT_BUNDLE_IDENTIFIER`(`com.nucode.nu40ipod`)도 본인만의 값으로 바꿔야 해요.
+
+처음 설치하면 iPhone에서 **설정 > 일반 > VPN 및 기기 관리 > 개발자 앱 > 신뢰**를 눌러야 앱이 열려요.
+
+#### 7일 만료 자동 갱신 (무료 Apple 계정)
+
+무료 계정으로 설치한 앱은 7일 뒤에 열리지 않아요. `tools/app-refresh/`를 켜 두면 Mac이 만료 전에 다시 빌드해 설치해요. (유료 개발자 계정이면 1년 유지되므로 필요 없어요.)
+
+먼저 위 순서대로 **한 번은 직접 설치**한 뒤에 켜세요.
+
+```bash
+xcrun devicectl list devices    # 내 iPhone 이름이나 식별자 확인
+```
+
+```bash
+./tools/app-refresh/install.sh "내 iPhone"
+```
+
+- 3시간마다 확인해서 만료까지 3일이 안 남으면 터미널 창을 열고 다시 설치해요. 결과는 알림으로 알려줘요. 켜는 직후에도 한 번 설치해요.
+- Mac이 켜져 로그인돼 있고, iPhone이 같은 Wi-Fi에 있거나 케이블로 연결돼 있어야 해요. 만료 하루 전까지 iPhone이 안 보이면 알려줘요.
+- 저장소가 데스크탑·문서 폴더에 있으면 터미널의 폴더 접근을 허용해야 할 수 있어요.
+- 그때 Mac에 있는 코드를 그대로 빌드해요. 빌드가 깨져 있으면 설치에 실패하고 알림이 떠요.
+- 기록: `~/Library/Application Support/nu40ipod-refresh/`의 `check.log`, `build.log`
+- 저장소 위치나 iPhone이 바뀌면 `install.sh`를 다시 실행하고, 끄려면 `./tools/app-refresh/install.sh --remove`
 
 ### 3. 처음 연결
 
